@@ -1031,6 +1031,105 @@ NonNegativeResultAnalysis::State NonNegativeResultAnalysis::localGuaranteed(
   }
 }
 
+bool SymmetricResultAnalysis::constantIntCheck(DenseElementsAttr attr) {
+  for (auto elem : attr.getValues<APInt>()) {
+    if (true) // TODO : check symmetry
+      return false;
+  }
+  return true;
+}
+
+bool SymmetricResultAnalysis::constantFloatCheck(DenseElementsAttr attr) {
+  for (auto elem : attr.getValues<APFloat>()) {
+    if (true) // TODO : check symmetry
+      return false;
+  }
+  return true;
+}
+
+SymmetricResultAnalysis::State SymmetricResultAnalysis::localGuaranteed(
+    Operation *op, SmallVectorImpl<Operation *> &localtodo,
+    PatternRewriter &rewriter) {
+  assert(op);
+
+  if (auto boolAttr = op->getAttrOfType<BoolAttr>(getAttrName())) {
+    if (boolAttr.getValue())
+      return State::GUARANTEED;
+    else
+      return State::NOTGUARANTEED;
+
+
+  if (auto constantOp = dyn_cast<stablehlo::ConstantOp>(op)) {
+    if (guaranteed(constantOp, rewriter)) {
+      return State::GUARANTEED;
+    } else {
+      return State::NOTGUARANTEED;
+    }
+  }
+
+  if (isa<enzymexla::SymmOp>(op)) {
+    return State::GUARANTEED;
+  }
+
+  bool recursiveCheck = false;
+
+  if (isa<stablehlo::TransposeOp, stablehlo::AddOp>(op)) {
+    // All symmetric operations that produce a symmetric result
+    recursiveCheck = true;
+  } else if (isa<mlir::stablehlo::SelectOp>(op)) {
+    // TODO: figure out logic for SelectOp
+  }
+
+
+  if (recursiveCheck) {
+    bool allOperandsGuaranteed = true;
+    size_t idx = 0;
+    for (auto operand : op->getOperands()) {
+      if (idx == 0 && isa<mlir::stablehlo::SelectOp>(op))
+        continue;
+      idx++;
+
+      {
+        auto found = valueCache.find(operand);
+        if (found != valueCache.end()) {
+          if (found->second) {
+            continue;
+          } else {
+            return State::NOTGUARANTEED;
+          }
+        }
+      }
+
+      auto dop = operand.getDefiningOp();
+      if (!dop) {
+        return State::NOTGUARANTEED;
+      }
+
+      {
+        auto found = opCache.find(dop);
+        if (found != opCache.end()) {
+          if (found->second) {
+            continue;
+          } else {
+            return State::NOTGUARANTEED;
+          }
+        }
+      }
+
+      localtodo.push_back(dop);
+      allOperandsGuaranteed = false;
+    }
+
+    if (allOperandsGuaranteed) {
+      return State::GUARANTEED;
+    } else {
+      return State::PENDING;
+    }
+  } else {
+    return State::NOTGUARANTEED;
+  }
+}
+
 bool anyOperandIsConstant(mlir::Operation *op) {
   DenseElementsAttr attr;
   for (auto operand : op->getOperands()) {
