@@ -632,6 +632,30 @@ inline bool guaranteedNonNegativeResult(Operation *op,
   return NonNegativeResultAnalysis().guaranteed(op, rewriter);
 }
 
+class SymmetricResultAnalysis
+    : public GuaranteedResultAnalysisBase<SymmetricResultAnalysis> {
+public:
+  bool constantFloatCheck(DenseElementsAttr attr);
+  bool constantIntCheck(DenseElementsAttr attr);
+
+  StringRef getAttrName() const { return "enzymexla.guaranteed_symmetric"; }
+
+  State localGuaranteed(Operation *op, SmallVectorImpl<Operation *> &localtodo,
+                        PatternRewriter &rewriter);
+};
+
+inline bool guaranteedSymmetricResult(mlir::Value value,
+                                      PatternRewriter &rewriter) {
+  return SymmetricResultAnalysis().guaranteed(value, rewriter);
+}
+inline bool guaranteedSymmetricResult(Operation *op,
+                                      PatternRewriter &rewriter) {
+  return SymmetricResultAnalysis().guaranteed(op, rewriter);
+}
+
+bool anyOperandIsConstant(mlir::Operation *op);
+bool allOperandsAreConstant(mlir::Operation *op);
+
 bool anyOperandIsConstant(mlir::Operation *op);
 bool allOperandsAreConstant(mlir::Operation *op);
 
